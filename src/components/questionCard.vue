@@ -429,13 +429,8 @@ export default {
     }
   },
   mounted() {
-    const savedDefault = localStorage.getItem("defaultShowAnswer");
-    if (savedDefault !== null) {
-      this.defaultShowAnswer = JSON.parse(savedDefault);
-    } else {
-      localStorage.setItem("defaultShowAnswer", JSON.stringify(this.defaultShowAnswer));
-    }
-    // 初始化所有题目的显示状态
+    this.clearPersistedAnswerState();
+    // 初始化所有题目的显示状态（不持久化，刷新后清空）
     this.initShowAnswers();
   },
   async created() {
@@ -497,6 +492,8 @@ export default {
       }
       this.searchWord = ""
       this.onSearch = false
+      this.defaultShowAnswer = false
+      this.showAnswers = {}
       this.practiceAnswers = {}
       this.practiceResults = {}
       this.updateShowList();
@@ -539,46 +536,27 @@ export default {
       }
       return this.defaultShowAnswer;
     },
-    initShowAnswers() {
-      const storageKey = this.getAnswerStorageKey();
-      let saved = {};
-      if (storageKey) {
-        try {
-          saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
-        } catch (e) { /* ignore */ }
-      }
+    clearPersistedAnswerState() {
+      try {
+        localStorage.removeItem('defaultShowAnswer');
+        Object.keys(localStorage).forEach(key => {
+          if (key.startsWith('viewed_')) {
+            localStorage.removeItem(key);
+          }
+        });
+      } catch (e) { /* ignore */ }
+    },
+    initShowAnswers(preserveCurrent = false) {
       const nextShowAnswers = {};
       this.showList.forEach(item => {
         const questionKey = this.getQuestionKey(item);
-        nextShowAnswers[questionKey] = saved[questionKey] ? true : this.defaultShowAnswer;
-      });
-      this.showAnswers = nextShowAnswers;
-    },
-    getAnswerStorageKey() {
-      if (this.isFavoritesRoute()) return 'viewed_favorites';
-      const lesson = this.$route.params.lesson;
-      const type = this.$route.params.type;
-      if (lesson && type) return `viewed_${lesson}_${type}`;
-      return null;
-    },
-    saveViewedState() {
-      const storageKey = this.getAnswerStorageKey();
-      if (!storageKey) return;
-      let viewed = {};
-      try {
-        viewed = JSON.parse(localStorage.getItem(storageKey) || '{}');
-      } catch (e) {
-        viewed = {};
-      }
-      this.showList.forEach(item => {
-        const questionKey = this.getQuestionKey(item);
-        if (this.isAnswerShown(item)) {
-          viewed[questionKey] = true;
+        if (preserveCurrent && Object.prototype.hasOwnProperty.call(this.showAnswers, questionKey)) {
+          nextShowAnswers[questionKey] = this.showAnswers[questionKey];
         } else {
-          delete viewed[questionKey];
+          nextShowAnswers[questionKey] = this.defaultShowAnswer;
         }
       });
-      localStorage.setItem(storageKey, JSON.stringify(viewed));
+      this.showAnswers = nextShowAnswers;
     },
     toggleAnswer(question) {
       const questionKey = this.getQuestionKey(question);
@@ -586,13 +564,10 @@ export default {
         ...this.showAnswers,
         [questionKey]: !this.isAnswerShown(question)
       };
-      this.saveViewedState();
     },
     updateDefaultSetting() {
-      this.defaultShowAnswer = !this.defaultShowAnswer
-      localStorage.setItem("defaultShowAnswer", JSON.stringify(this.defaultShowAnswer));
-      this.initShowAnswers();
-      this.saveViewedState();
+      this.defaultShowAnswer = !this.defaultShowAnswer;
+      this.initShowAnswers(false);
     },
     getQuestionType(question) {
       const { option = '', answer = '' } = question || {};
@@ -627,7 +602,7 @@ export default {
       } else {
         this.showList = [...filteredList];
       }
-      this.initShowAnswers();
+      this.initShowAnswers(true);
     },
     handleCommand(e) {
       if (e == 'updateDefaultSetting') {
