@@ -1,6 +1,7 @@
 {
   "name": "political_exam",
   "version": "0.2.0",
+  "license": "SEE LICENSE IN LICENSE",
   "private": true,
   "type": "module",
   "packageManager": "npm@10.9.2",
